@@ -67,11 +67,7 @@ COLOR_PRESSURE_FILL = (90, 30, 30)
 COLOR_WIND_FORECAST = (110, 85, 130)
 COLOR_WIND = (60, 45, 75)
 COLOR_WIND_LATEST = (225, 150, 255)
-COLOR_ICON_BG_CLEAR_DAY = (0, 96, 255)
-COLOR_ICON_BG_CLEAR_NIGHT = (0, 0, 0)
-COLOR_ICON_BG_OTHER = (128, 128, 128)
-WEATHERAPI_CLEAR_CODES = ("113", "116")
-WEATHERAPI_ICON_URL_PATTERN = re.compile(r"^(https://cdn\.weatherapi\.com/weather/)64x64/(day|night)/(\d+)\.png$")
+WEATHERAPI_ICON_URL_PATTERN = re.compile(r"^(https://cdn\.weatherapi\.com/weather/)64x64/((?:day|night)/\d+\.png)$")
 
 TEMP_MIN = 0.0
 TEMP_MAX = 50.0
@@ -358,15 +354,11 @@ def resolve_weatherapi_icon(icon_url):
     match = WEATHERAPI_ICON_URL_PATTERN.match(icon_url)
     if match is None:
         raise RuntimeError(f"Unexpected WeatherAPI icon URL: {icon_url}")
-    base, day_night, code = match.groups()
-    if code in WEATHERAPI_CLEAR_CODES:
-        bg_color = COLOR_ICON_BG_CLEAR_DAY if day_night == "day" else COLOR_ICON_BG_CLEAR_NIGHT
-    else:
-        bg_color = COLOR_ICON_BG_OTHER
-    return f"{base}128x128/{day_night}/{code}.png", bg_color
+    base, path = match.groups()
+    return f"{base}128x128/{path}"
 
 
-def build_info_panel_with_icon(font_date, font_time, font_meta, display_epoch, location, provider, icon_image, icon_bg_color):
+def build_info_panel_with_icon(font_date, font_time, font_meta, display_epoch, location, provider, icon_image):
     panel = build_panel()
     draw = ImageDraw.Draw(panel)
 
@@ -390,8 +382,6 @@ def build_info_panel_with_icon(font_date, font_time, font_meta, display_epoch, l
         icon = icon_image.resize(icon_size)
         icon_x = (PANEL_W - icon.width) // 2
         icon_y = 32 + (110 - icon.height) // 2
-        if icon_bg_color is not None:
-            draw.rectangle((icon_x, icon_y, icon_x + icon.width - 1, icon_y + icon.height - 1), fill=icon_bg_color)
         panel.paste(icon, (icon_x, icon_y), icon)
 
     draw.text(((PANEL_W - location_width) / 2, 128), location, font=font_meta, fill=COLOR_LABEL)
@@ -868,14 +858,13 @@ def build_all_panels(font_header, font_cardinal, font_info_date, font_info_time,
 
     current = records[-1]
     icon_url = current["icon_url"]
-    icon_bg_color = None
     if provider == "weatherapi":
-        icon_url, icon_bg_color = resolve_weatherapi_icon(icon_url)
+        icon_url = resolve_weatherapi_icon(icon_url)
     icon_image = fetch_weather_icon(icon_url)
     panels = {
         POS_TOP_LEFT: build_temp_panel(font_header, font_cardinal, records, forecast_records, reference_epoch),
         POS_TOP_MIDDLE: build_info_panel_with_icon(
-            font_info_date, font_info_time, font_info_meta, reference_epoch, location, provider, icon_image, icon_bg_color
+            font_info_date, font_info_time, font_info_meta, reference_epoch, location, provider, icon_image
         ),
         POS_TOP_RIGHT: build_graph_panel_with_forecast(
             font_header, font_cardinal, "RAIN", "mm/h", format_precip(current["precip_mm"]), records, forecast_records, "precip_mm",
